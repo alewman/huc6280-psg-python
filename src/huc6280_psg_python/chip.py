@@ -5,8 +5,8 @@
 
 Written from Hudson's *HuC6280 PSG Manual* (tier 3: "manual" below) and MacDonald's pcetech §10 and
 §2.4 (tier 2); where those are silent the choice is named in a comment with a U/C number
-(docs/m4-record.md) and may be changed by a class attribute. There is no hardware audio reference
-anywhere: **every output of this module is provisional, tier 5**.
+(pcengine-python's docs/m4-record.md) and may be changed by a class attribute. There is no
+hardware audio reference anywhere: **every output of this module is provisional, tier 5**.
 
 Time: one *step* is one PSG clock, master/6 = 3.58 MHz [pcetech 2.4; the manual's "7.16 MHz" and
 its formulas' factor 2 agree]. A channel's waveform index advances every F steps (F = the 12-bit
@@ -55,8 +55,9 @@ class Channel:
 
 class Psg:
     # The points on which the manual and pcetech are silent or the two readable emulators differ
-    # (docs/m4-record.md, C13-C23). Each default below follows the manual or pcetech where they
-    # speak, else the larger share of the sources; `VARIANTS` flips them to one emulator's way.
+    # (pcengine-python's docs/m4-record.md, C13-C23). Each default below follows the manual or
+    # pcetech where they speak, else the larger share of the sources; `VARIANTS` flips them to one
+    # emulator's way.
     #: C13: data written to R6 while a channel is ON and not DDA. pcetech: ignored, the index does
     #: not move. MAME and Mednafen store it in the waveform. True follows the two emulators.
     write_wave_while_playing = False
@@ -88,7 +89,7 @@ class Psg:
     silent_units = 30
     #: False skips the host-rate output (the step stream and the listeners are unaffected).
     render_audio = True
-    applies_gain = True  # the mixer (mixer.py) must not apply `gain` a second time
+    applies_gain = True  # a board's mixer must not apply `gain` a second time
     #: C17: noise frequency NF' = 0 ("undefined" in the manual). MAME clocks the shift register
     #: every step; Mednafen every 32. 32 here.
     noise_zero_period = 32
@@ -107,8 +108,8 @@ class Psg:
         # host-rate output (a box average of the step stream; outside the reference path)
         self.rate_hz = rate_hz
         self.gain = 1.0
-        # up to 30 + 31 + 30; rebuilt when `silent_units` changes (issue 0004: psg_compare.py
-        # sets the switches on an instance after construction)
+        # up to 30 + 31 + 30; rebuilt when `silent_units` changes (pcengine-python issue 0004: its
+        # psg_compare.py sets the switches on an instance after construction)
         self._levels_units = -1
         self._levels: list[float] = []
         self._level_table()
@@ -355,7 +356,7 @@ class Psg:
         return out
 
 
-#: Each readable emulator's way on the disputed points, for scripts/psg_compare.py.
+#: Each readable emulator's way on the disputed points (pcengine-python's scripts/psg_compare.py).
 VARIANTS: Mapping[str, Mapping[str, object]] = MappingProxyType(
     {
         "manual": {},

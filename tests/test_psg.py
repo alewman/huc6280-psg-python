@@ -2,9 +2,11 @@
 """The PSG against Hudson's PSG manual (tier 3), pcetech section 10 (tier 2) and the step
 rules its docstring names. Writes are made at master-clock times: step n starts at 6 * n."""
 
+from itertools import pairwise
+
 import pytest
 
-from pcengine_python.psg import Psg
+from huc6280_psg_python import Psg
 
 
 def w(psg, reg, value, step=None):
@@ -191,6 +193,10 @@ def test_noise_is_channels_5_and_6_only_and_the_complement_sets_the_period():
     assert set(first) <= {0, 31}
     changes = [i for i in range(1, len(first)) if first[i] != first[i - 1]]
     assert all((c % 128) == 1 or c % 128 == 0 for c in changes)  # only at multiples of 128 + phase
+    longer = samples(psg, 4, 128 * 64)
+    edges = [i for i in range(1, len(longer)) if longer[i] != longer[i - 1]]
+    assert edges and all((b - a) % 128 == 0 for a, b in pairwise(edges))
+    assert min(b - a for a, b in pairwise(edges)) == 128
     assert samples(psg, 5, 8) == [20] * 8  # channel 6 stays on its waveform
 
 
@@ -210,6 +216,22 @@ def test_noise_shift_register_taps_18_bits_from_seed_1():
     before = psg.channels[4].lfsr
     runs(psg, 33)
     assert psg.channels[4].lfsr != before  # clocked every 32 steps
+    # NF' = $1E: NF = 1, a shift every 64 steps; the output is bit 0 of the register (31 or 0)
+    psg2 = Psg()
+    fill_wave(psg2, 4, [0] * 32)
+    start(psg2, 4, 10)
+    select(psg2, 4)
+    w(psg2, 7, 0x80 | 0x1E)
+    lfsr = psg2.channels[4].lfsr  # the free-running register's value now
+    expected = []
+    for _ in range(80):
+        expected.append(31 if lfsr & 1 else 0)
+        bit = (lfsr ^ lfsr >> 1 ^ lfsr >> 11 ^ lfsr >> 12 ^ lfsr >> 17) & 1
+        lfsr = lfsr >> 1 | bit << 17
+    got = samples(psg2, 4, 64 * 80)
+    phase = psg2.channels[4].noise_counter  # steps until the first shift (then every 64)
+    assert [got[0]] + [got[phase + 64 * k] for k in range(79)] == expected
+    assert 0 < expected.count(31) < 80  # the sequence exercises both levels
 
 
 def test_lfo_needs_both_channels_and_modulates_channel_1_by_channel_2s_wave():
@@ -306,3 +328,12 @@ def test_rendering_survives_the_quietest_balance_and_volume_sums():
     start(psg, 0, 0x100, control=0x81, balance=0x00)  # volume 1 (30 units), pan nibble 0 (30)
     psg.advance_to(psg.step + 2000)
     assert psg.attenuation(0, 0) > 63
+
+
+def test_the_select_register_uses_bits_0_to_2_and_r3_bits_0_to_3_manual_2_1():
+    psg = Psg()
+    w(psg, 0, 0x0A)  # bits 0-2 = 2
+    w(psg, 2, 0x34)
+    w(psg, 3, 0xF5)  # bits 0-3 = 5
+    assert psg.select == 2
+    assert psg.channels[2].frequency == 0x534
